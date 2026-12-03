@@ -28,7 +28,7 @@ UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 say() { [ $QUIET = 1 ] || echo "$@"; }
 
 die() { printf '\nSTOPPED: %s\nNothing was changed.\n' "$*" >&2; exit 1; }
-version_of() { tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE '0\.[0-9]+\.[0-9]+' || true; }
+version_of() { tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+' || true; }
 is_modded() { [ "$(tr -c '[:print:]' '\n' < "$1" | grep -cx 'padmod_cstick_up_jump')" -gt 0 ]; }
 
 [ -z "$GAME" ] && [ -f "$HOME_/game.txt" ] && GAME=$(cat "$HOME_/game.txt")

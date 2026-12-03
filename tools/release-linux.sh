@@ -57,10 +57,10 @@ case "$LINK" in *'-o port/linux/full/melee_source '*) ;; *) die "unexpected link
 LINK=${LINK/ -o port\/linux\/full\/melee_source / -o $OUT/melee_source }
 (cd "$TREE/build-linux" && eval "$LINK")
 [ "$(readelf -d "$OUT/melee_source" | grep -ci runpath)" = 0 ] || die "bundled-library path still in"
-[ "$(tr -c '[:print:]' '\n' < "$OUT/melee_source" | grep -m1 -xE '0\.[0-9]+\.[0-9]+')" = "$VER" ] || die "not version $VER"
+[ "$(tr -c '[:print:]' '\n' < "$OUT/melee_source" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+')" = "$VER" ] || die "not version $VER"
 
 say "Boot test from the game folder"
-[ "$(tr -c '[:print:]' '\n' < "$GAME/melee_source" | grep -m1 -xE '0\.[0-9]+\.[0-9]+')" = "$VER" ] || die "installed game is not $VER"
+[ "$(tr -c '[:print:]' '\n' < "$GAME/melee_source" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+')" = "$VER" ] || die "installed game is not $VER"
 cp "$OUT/melee_source" "$GAME/melee_source.vooby-test"
 (cd "$GAME" && timeout 180 ./melee_source.vooby-test --headless --frames 300 --iso "$ISO" --sys-dir ./Sys \
    --settings-path "$ROOT/dist/smoke.ini" --log-file "$ROOT/dist/smoke.log" > "$ROOT/dist/smoke.out" 2>&1) \

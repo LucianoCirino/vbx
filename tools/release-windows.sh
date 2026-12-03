@@ -59,7 +59,7 @@ N=vbx-$VER-windows; O=$ROOT/dist/$N; rm -rf "$O"; mkdir -p "$O"
 $SCP "$WIN:C:/MeleeMods/build/port/melee_source.exe" "$O/"
 imp() { objdump -p "$1" | awk '/DLL Name:/{print $3}' | sort; }
 diff <(imp "$WORK/official/MeleeUnlocked-$VER/melee_source.exe") <(imp "$O/melee_source.exe") || die "DLL imports differ from the official program"
-python3 -I -c "import re,sys; t=open(sys.argv[1],'rb').read().decode('latin1'); sys.exit(0 if re.findall(r'(?<=\x00)0\.\d+\.\d+(?=\x00)',t)[:1]==[sys.argv[2]] and 'padmod_cstick_up_jump' in t else 1)" "$O/melee_source.exe" "$VER" \
+python3 -I -c "import re,sys; t=open(sys.argv[1],'rb').read().decode('latin1'); sys.exit(0 if re.findall(r'(?<=\x00)\d\.\d+\.\d+(?=\x00)',t)[:1]==[sys.argv[2]] and 'padmod_cstick_up_jump' in t else 1)" "$O/melee_source.exe" "$VER" \
   || die "not version $VER, or the mods are missing"
 echo "$VER" > "$O/VERSION"; echo "$TAG" > "$O/TAG"
 cp "$ROOT/install/install.ps1" "$ROOT/install/install.bat" "$ROOT/install/uninstall.bat" "$ROOT/install/MODS.md" "$O/"
