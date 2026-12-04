@@ -55,7 +55,7 @@ index d56e8ac1..2ceb7892 100644
  target_include_directories(port_walter_egg_test PRIVATE runtime/gx)
  target_compile_features(port_walter_egg_test PRIVATE cxx_std_17)
 diff --git a/port/app/source_host.cpp b/port/app/source_host.cpp
-index f51bb39d..9a4de787 100644
+index f51bb39d..97645883 100644
 --- a/port/app/source_host.cpp
 +++ b/port/app/source_host.cpp
 @@ -73,8 +73,10 @@
@@ -97,7 +97,7 @@ index f51bb39d..9a4de787 100644
  void ranked_harness_tick() {
    if (g_online_test_mode != 0 || !g_online_test_started) return;
    RankedHarness& h = g_ranked_harness;
-@@ -3682,6 +3689,72 @@ void ranked_harness_tick() {
+@@ -3682,6 +3689,73 @@ void ranked_harness_tick() {
    host::log("online test: ranked, back to the match scene for the next game (from major %d state %d)", scene[0], scene[1]);
  }
  
@@ -161,6 +161,7 @@ index f51bb39d..9a4de787 100644
 +    // frames); with no replay recorded, only the dead and respawn-platform actions (0-13) are known.
 +    const int hurt = ai_takeover::hurtbox_of(s);
 +    out->slot_unhittable[s] = (q.present && q.action <= 13) || hurt > 0;
++    out->slot_action[s] = q.present ? (int32_t)q.action : -1;
 +  }
 +}
 +
@@ -170,7 +171,7 @@ index f51bb39d..9a4de787 100644
  void h_pad_read(MuPadStatus out[4]) {
  #ifdef YOUGAME_AGENT_TEST_HOOK
    if (g_css_origin.proof) {
-@@ -3776,6 +3849,92 @@ void h_pad_read(MuPadStatus out[4]) {
+@@ -3776,6 +3850,92 @@ void h_pad_read(MuPadStatus out[4]) {
      }
    }
    lcancel::apply(pads, !yougame::tournament_active()); // Ranked brackets keep display-only feedback
@@ -181,7 +182,7 @@ index f51bb39d..9a4de787 100644
 +      asked = true;
 +      const char* colon = std::strchr(t, ':');   // MU_TEST_TRAINING=<controller>[:<character>]
 +      int32_t a[3] = {0, colon ? std::atoi(colon + 1) : 2, 0}; g_game.practice(MU_PRACTICE_TRAINING_PICK, a, 3);
-+      int32_t c[3] = {1, 9, 0}; g_game.practice(MU_PRACTICE_TRAINING_PICK, c, 3);
++      int32_t c[3] = {1, std::getenv("MU_TEST_CPU_KIND") ? std::atoi(std::getenv("MU_TEST_CPU_KIND")) : 9, 0}; g_game.practice(MU_PRACTICE_TRAINING_PICK, c, 3);   // tests: MU_TEST_CPU_KIND = the CPU's character
 +      int32_t st[1] = {std::getenv("MU_TEST_STAGE") ? (int32_t)std::strtol(std::getenv("MU_TEST_STAGE"), nullptr, 0) : 0x24};   // tests
 +      g_game.practice(MU_PRACTICE_TRAINING_STAGE, st, 1);
 +      int32_t eb[3] = {a[1], 0, std::atoi(t) - 1}; g_game.practice(MU_PRACTICE_SET_EVENT_BACKUP, eb, 3);   // MU_TEST_TRAINING=<controller>
@@ -263,7 +264,7 @@ index f51bb39d..9a4de787 100644
    if (!yougame::tournament_active())
      slippi::native_practice::apply_pads(pads);   // Training after an online session, the requeue prompt
    bool offline_gameplay = false;
-@@ -3938,10 +4097,19 @@ slippi::squad_costume::Standard squad_standard_copy(const std::string& path) {
+@@ -3938,10 +4098,19 @@ slippi::squad_costume::Standard squad_standard_copy(const std::string& path) {
  }
  #endif
  int32_t resolve_disc_entrynum(const std::string& p);
@@ -283,7 +284,7 @@ index f51bb39d..9a4de787 100644
    const int32_t opened = resolve_disc_entrynum(p);
  #if MU_SQUAD && !defined(MELEE_NO_SLIPPI)
    // Online Squad Strike, and Friends' synced select while its squads are in play, trim every costume
-@@ -5822,6 +5990,7 @@ void h_replay_event(uint8_t command, const uint8_t* payload, uint32_t size) {
+@@ -5822,6 +5991,7 @@ void h_replay_event(uint8_t command, const uint8_t* payload, uint32_t size) {
      }
    }
  #endif
@@ -291,7 +292,7 @@ index f51bb39d..9a4de787 100644
  #ifdef YOUGAME_AGENT_TEST_HOOK
    if (command == 0x36)
      g_agent_fight_match = !g_replaying && size >= 0x2F8 && (payload[0x1A3] == 0x08 || payload[0x2BD] != 0);
-@@ -6991,7 +7160,7 @@ int run(void (*shutdown)(int)) {
+@@ -6991,7 +7161,7 @@ int run(void (*shutdown)(int)) {
  #endif
    gx::set_native_owner_source(true);
    // The L-cancel helper reads the native game's fighters through the game, not guest memory.
@@ -351,10 +352,10 @@ index ef531217..1304f482 100644
    if (g_pointer_rested) visible = false;
  #else
 diff --git a/port/runtime/abi/mu_lcancel_view.h b/port/runtime/abi/mu_lcancel_view.h
-index a68bdfec..c03930f5 100644
+index a68bdfec..78c5b862 100644
 --- a/port/runtime/abi/mu_lcancel_view.h
 +++ b/port/runtime/abi/mu_lcancel_view.h
-@@ -32,6 +32,26 @@ typedef struct MuLcancelView {
+@@ -32,6 +32,28 @@ typedef struct MuLcancelView {
      MuLcancelFighter port[4];
      float z_analog;                                        /* ftCommonData z_press_analog_value */
      MuLcancelS32 auto_off[4];   /* per slot: the agreed automatic L-cancel turned off mid-match (Start + D-pad Right) */
@@ -378,6 +379,8 @@ index a68bdfec..c03930f5 100644
 +    /* Per player slot, filled by the host for auto rest: 1 when it cannot be hit (the replay's
 +     * hurtbox state invulnerable or intangible, or a dead / respawn action), else 0. */
 +    MuLcancelS32 slot_unhittable[4];
++    /* Per player slot, filled by the host for auto rest: the fighter's action (state) id, -1 unknown. */
++    MuLcancelS32 slot_action[4];
  } MuLcancelView;
  
  #endif
@@ -2897,10 +2900,10 @@ index d516d69b..c82649b9 100644
  }  // namespace online
 diff --git a/port/runtime/host/pad_mods.cpp b/port/runtime/host/pad_mods.cpp
 new file mode 100644
-index 00000000..6aefc063
+index 00000000..4301950b
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.cpp
-@@ -0,0 +1,3288 @@
+@@ -0,0 +1,3294 @@
 +// Vooby Mods (training input mods). See pad_mods.h.
 +//
 +// WHO IT APPLIES TO
@@ -3967,7 +3970,10 @@ index 00000000..6aefc063
 +// push keeps closing the gap ~0.1 a frame, so the wait for the overlap is a few frames.
 +// The height window: hits had the opponent's feet up to 5.2 below hers (lab 11-12); TSC 11-14 online
 +// Teams: a rest at 5.6 below and others missed, so 5.0 below to 3.5 above.
-+float g_rest_rx = 2.6f, g_rest_down = -5.0f, g_rest_up = 3.5f;
++// 12-02 (TSC: "doesnt trigger in enough situations where it would hit"): his online replays had
++// rests hitting out to 4.5 sideways and every miss inside that was a shield; lab vs moving level 9
++// CPUs (6 characters, 12 matches each): 2.6 -> 22 hits of 26, 3.5 -> 29 of 33, 4.2 -> 34 of 39. 4.0.
++float g_rest_rx = 4.0f, g_rest_down = -5.0f, g_rest_up = 3.5f;
 +bool jiggly_rest(Out& o, PortState& st, const host::PadState& pad, const MuLcancelFighter* fighter) {
 +  static const bool test_log = std::getenv("MU_TEST_REST_LOG") != nullptr;
 +  if (static const char* rx = std::getenv("MU_TEST_REST_RX"); rx) g_rest_rx = (float)std::atof(rx);   // tests
@@ -5988,6 +5994,9 @@ index 00000000..6aefc063
 +        // Can't be hit now (invincible after respawn, ledge, roll, dodge): not a Rest target this
 +        // frame; it rests on the first frame they can be (TSC 11-14).
 +        if (view.slot_unhittable[s]) continue;
++        // Shielding (GuardOn, Guard, GuardOff, GuardSetOff, GuardReflect): Rest on a shield is a free
++        // punish for them (TSC 12-02: "it likes to trigger on shields"), so not a target while it is up.
++        if (view.slot_action[s] >= 0xB2 && view.slot_action[s] <= 0xB6) continue;
 +        if (d < best) { best = d; st.opp_dx = dx; st.opp_dy = dy; st.opp_ok = true; }
 +      }
 +    }
@@ -6540,10 +6549,10 @@ index f39b1721..d3066235 100644
    CHECK(std::strcmp(ranked_start_log(true), "ranked: auto L-cancel off (enforced; saved setting on)") == 0);
 diff --git a/port/tests/pad_mods_test.cpp b/port/tests/pad_mods_test.cpp
 new file mode 100644
-index 00000000..107bad36
+index 00000000..2eb53a4f
 --- /dev/null
 +++ b/port/tests/pad_mods_test.cpp
-@@ -0,0 +1,1387 @@
+@@ -0,0 +1,1392 @@
 +// Training input mods as fixed frame sequences (so input delay cannot break them); they follow the
 +// local fighter; offline, Direct and Teams only.
 +// SPDX-License-Identifier: GPL-3.0-or-later
@@ -7884,8 +7893,8 @@ index 00000000..107bad36
 +    for (int f = 0; f < 4; ++f) { host::PadState p = pad4({0, 40, 20}); if (p.button & kB) { ++bs; CHECK(p.stick_y == -80 && p.stick_x == 0); } else CHECK(p.stick_x == 40 && p.stick_y == 20); }
 +    CHECK(bs == 2);   // down-B on its frames only; the stick theirs between them
 +    // moving away: judged where they will be when Rest comes out (TSC 11-14 "rest is missing")
-+    view.slot_x[1] = 1.0f; pad4({});
-+    { int bm = 0; for (int f = 0; f < 4; ++f) { view.slot_x[1] += 1.0f; if (pad4({}).button & kB) ++bm; } CHECK(bm == 0); }   // 2..5, 1 a frame away
++    view.slot_x[1] = 3.0f; pad4({});
++    { int bm = 0; for (int f = 0; f < 4; ++f) { view.slot_x[1] += 1.0f; if (pad4({}).button & kB) ++bm; } CHECK(bm == 0); }   // 4..7, 1 a frame away (reach 4.0)
 +    view.slot_x[1] = 2; pad4({}); pad4({});
 +    // in hitstun (or any move she can't rest out of): hands off entirely (TSC 11-14)
 +    view.port[3].motion_id = 75;
@@ -7899,6 +7908,11 @@ index 00000000..107bad36
 +    for (int f = 0; f < 4; ++f) CHECK(!(pad4({}).button & kB));
 +    view.slot_unhittable[1] = 0;
 +    { int b2 = 0; for (int f = 0; f < 4; ++f) if (pad4({}).button & kB) ++b2; CHECK(b2 == 2); }
++    // shielding (TSC 12-02): no Rest into a shield, Rest once it drops
++    view.slot_action[1] = 0xB3;
++    for (int f = 0; f < 4; ++f) CHECK(!(pad4({}).button & kB));
++    view.slot_action[1] = 14;
++    { int b3 = 0; for (int f = 0; f < 4; ++f) if (pad4({}).button & kB) ++b3; CHECK(b3 == 2); }
 +    // same team (Teams): not an opponent
 +    view.slot_team[1] = 0; view.slot_team[3] = 0;
 +    for (int f = 0; f < 4; ++f) CHECK(!(pad4({}).button & kB));
