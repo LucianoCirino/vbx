@@ -2992,10 +2992,10 @@ index d516d69b..c82649b9 100644
  }  // namespace online
 diff --git a/port/runtime/host/pad_mods.cpp b/port/runtime/host/pad_mods.cpp
 new file mode 100644
-index 00000000..789c043f
+index 00000000..01df8ccd
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.cpp
-@@ -0,0 +1,3382 @@
+@@ -0,0 +1,3396 @@
 +// Vooby Mods (training input mods). See pad_mods.h.
 +//
 +// WHO IT APPLIES TO
@@ -3331,6 +3331,11 @@ index 00000000..789c043f
 +     "time (full in about 6 frames), too slow to count as a flick, so it only tilts the shield: no roll\n"
 +     "or spot dodge from the control stick (nor a shield drop through a platform). The C-stick still rolls\n"
 +     "and spot dodges, and jumps, grabs and up-B out of shield are as before.\n"
++     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", AllCharacters},
++    {"padmod_gwd_light_shield", "Wavedash: light press shields", "One-button wavedash: a light press of its shoulder is a light shield, a full press wavedashes.",
++     "On (with One-button wavedash): on the ground a light press of the wavedash shoulder reaches the\n"
++     "game as it is, a light shield. Pressed all the way (the click, or near the bottom) it wavedashes,\n"
++     "also straight out of the light shield. Not used with its \"R alone shields\" sub option.\n"
 +     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", AllCharacters},
 +};
 +
@@ -5020,12 +5025,20 @@ index 00000000..789c043f
 +}
 +
 +bool slow_walk_gains(int32_t kind);   // below, with the slow walk
-+constexpr int kSpotDodgeY = 56;   // 0.70 down: past the shield's spot dodge line with room
++constexpr int kSpotDodgeY = 56;
++constexpr int kFullPress = 150;   // GwdLightShield: analog this far down (or the click) is a full press   // 0.70 down: past the shield's spot dodge line with room
 +void ground_wavedash(Out& o, PortState& st, const host::PadState& pad, const MuLcancelFighter* fighter, int32_t kind,
 +                     bool jumping, int delay, float facing, bool may_start = true) {
 +  const Trig sel = trig_sel(GroundWavedash);
-+  const bool r = trig_down(pad, sel);
-+  const bool r_was = trig_down(st.buttons_was_down, st.trig_l_was, st.trig_r_was, sel);
++  // GwdLightShield (a friend 12-04, on L: "light pressing L on the ground still light shields, a
++  // hard press wavedashes"): only a full press counts as the mod's; a lighter one is left to the game.
++  const bool light_ok = enabled(GwdLightShield) && !sub_option(GroundWavedash);
++  auto full = [&](uint16_t b, uint8_t l, uint8_t rr) {
++    return (sel.r && ((b & kPadR) || rr >= kFullPress)) || (sel.l && ((b & kPadL) || l >= kFullPress));
++  };
++  const bool r = light_ok ? full(pad.button, pad.trig_l, pad.trig_r) : trig_down(pad, sel);
++  const bool r_was = light_ok ? full(st.buttons_was_down, st.trig_l_was, st.trig_r_was)
++                              : trig_down(st.buttons_was_down, st.trig_l_was, st.trig_r_was, sel);
 +  const bool ground = fighter && fighter->ground_or_air == 0;
 +  // R never shields on the ground (TSC 11-06: "i dont want shield at all with r"): the click and
 +  // any analog R are kept from the game there, except on the dodge frames the mod sends itself.
@@ -5214,6 +5227,7 @@ index 00000000..789c043f
 +  // A held R kept back on the ground stays kept back until let go, also once the fighter is in the
 +  // air: sliding off a platform or the stage with it held, its sudden appearance read as a fresh
 +  // press, an air dodge (TSC 11-06). A new press in the air is theirs.
++  if (light_ok && !r) return;   // a light press: the game's shield
 +  if ((ground && !(jumping && st.gwd_r_passed)) || st.gwd_r_hidden) { hide_r(); if (r) st.gwd_r_hidden = true; }
 +}
 +
@@ -6380,10 +6394,10 @@ index 00000000..789c043f
 +}  // namespace pad_mods
 diff --git a/port/runtime/host/pad_mods.h b/port/runtime/host/pad_mods.h
 new file mode 100644
-index 00000000..7ad1df96
+index 00000000..3e9da881
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.h
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,212 @@
 +// Vooby Mods: small, switchable rewrites of the local pad (F1 > Game > Vooby Mods).
 +//
 +// Each mod is a real input added to the pad inside the host's pad read, the same place Auto
@@ -6522,6 +6536,9 @@ index 00000000..7ad1df96
 +  // Shield: the main stick only tilts it (its outward and downward pushes reach the game gradually,
 +  // too slowly to be a flick); rolls and spot dodges from the C-stick.
 +  ShieldStickTilt = 36,
++  // One-button wavedash's shoulder split by how hard it is pressed: a light press is the game's (a
++  // light shield), a full press (the click, or near the bottom) the wavedash.
++  GwdLightShield = 37,
 +  kCount
 +};
 +
@@ -6735,10 +6752,10 @@ index f39b1721..d3066235 100644
    CHECK(std::strcmp(ranked_start_log(true), "ranked: auto L-cancel off (enforced; saved setting on)") == 0);
 diff --git a/port/tests/pad_mods_test.cpp b/port/tests/pad_mods_test.cpp
 new file mode 100644
-index 00000000..3f4540c8
+index 00000000..9799c19e
 --- /dev/null
 +++ b/port/tests/pad_mods_test.cpp
-@@ -0,0 +1,1398 @@
+@@ -0,0 +1,1412 @@
 +// Training input mods as fixed frame sequences (so input delay cannot break them); they follow the
 +// local fighter; offline, Direct and Teams only.
 +// SPDX-License-Identifier: GPL-3.0-or-later
@@ -7377,6 +7394,20 @@ index 00000000..3f4540c8
 +    if (f == 3) CHECK((p.button & kR) && p.stick_x == 50 && p.stick_y == -50);
 +  }
 +  idle();
++  // GwdLightShield on L (a friend 12-04): a light L is the game's shield, a full L wavedashes (also
++  // out of that shield). Without it any L from 80 down is kept back.
++  pad_mods::set_trigger_choice(pad_mods::GroundWavedash, 1);
++  fighter(3, kFox, kWait, 0); idle();
++  { host::PadState p = pad4({0, 0, 0, 0, 0, 100}); CHECK(p.trig_l == 0 && (p.button & kX)); } idle();   // a wavedash
++  pad_mods::set_enabled(pad_mods::GwdLightShield, true);
++  for (int f = 0; f < 5; ++f) { host::PadState p = pad4({0, 0, 0, 0, 0, 100}); CHECK(p.trig_l == 100 && !(p.button & kX)); }
++  state(3, kGuard, 0);
++  { host::PadState p = pad4({0, 0, 0, 0, 0, 120}); CHECK(p.trig_l == 120 && !(p.button & kX)); }
++  { host::PadState p = pad4({kL}); CHECK((p.button & kX) && !(p.button & kL)); }   // full press: the jump, L kept back
++  idle();
++  pad_mods::set_enabled(pad_mods::GwdLightShield, false);
++  pad_mods::set_trigger_choice(pad_mods::GroundWavedash, 0);
++  fighter(3, kFox, kWait, 0); idle();
 +  // L still shields; R in the air, in a shine or just after a jump: untouched.
 +  fighter(3, kFox, kWait, 0); idle();
 +  CHECK(pad4({kL}).button == kL); idle();
