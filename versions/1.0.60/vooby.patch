@@ -2992,10 +2992,10 @@ index d516d69b..c82649b9 100644
  }  // namespace online
 diff --git a/port/runtime/host/pad_mods.cpp b/port/runtime/host/pad_mods.cpp
 new file mode 100644
-index 00000000..01df8ccd
+index 00000000..287e2128
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.cpp
-@@ -0,0 +1,3396 @@
+@@ -0,0 +1,3400 @@
 +// Vooby Mods (training input mods). See pad_mods.h.
 +//
 +// WHO IT APPLIES TO
@@ -3329,7 +3329,8 @@ index 00000000..01df8ccd
 +    {"padmod_shield_stick_tilt", "Shield: stick only tilts", "In shield the control stick only tilts it; roll and spot dodge with the C-stick.",
 +     "On: while you shield, the control stick's push to the side or down reaches the game a little at a\n"
 +     "time (full in about 6 frames), too slow to count as a flick, so it only tilts the shield: no roll\n"
-+     "or spot dodge from the control stick (nor a shield drop through a platform). The C-stick still rolls\n"
++     "or spot dodge from the control stick. On a platform a mostly-down flick still goes in as it is, so\n"
++     "shield drops work (it can't roll). The C-stick still rolls\n"
 +     "and spot dodges, and jumps, grabs and up-B out of shield are as before.\n"
 +     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", AllCharacters},
 +    {"padmod_gwd_light_shield", "Wavedash: light press shields", "One-button wavedash: a light press of its shoulder is a light shield, a full press wavedashes.",
@@ -4438,7 +4439,10 @@ index 00000000..01df8ccd
 +  const bool guard = m >= 0xB2 && m <= 0xB6;
 +  const bool coming = f && f->ground_or_air == 0 && m != kKneeBend && (lr_down(pad) || pad.trig_l >= 43 || pad.trig_r >= 43);
 +  int sx = o.set_stick ? o.sx : pad.stick_x, sy = o.set_stick ? o.sy : pad.stick_y;
-+  if (!o.set_stick && (guard || coming)) {
++  // TSC 12-06 "u broke my shield drop": on a platform a mostly-down stick (|x| under a roll's 56)
++  // reaches the game as it is, so the flick down still shield drops (a roll can't come out of it).
++  const bool platform_drop = f && f->ground_or_air == 0 && st.py > 5.0f && sy < 0 && std::abs(sx) < 56;
++  if (!o.set_stick && (guard || coming) && !platform_drop) {
 +    const int nx = tilt_limit(sx, st.ss_px), ny = sy < 0 ? tilt_limit(sy, st.ss_py) : sy;
 +    if (nx != sx || ny != sy) { o.set_stick = true; o.sx = (int8_t)nx; o.sy = (int8_t)ny; sx = nx; sy = ny; }
 +  }
