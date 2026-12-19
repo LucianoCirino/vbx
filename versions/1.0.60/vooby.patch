@@ -2992,7 +2992,7 @@ index d516d69b..c82649b9 100644
  }  // namespace online
 diff --git a/port/runtime/host/pad_mods.cpp b/port/runtime/host/pad_mods.cpp
 new file mode 100644
-index 00000000..287e2128
+index 00000000..bde499eb
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.cpp
 @@ -0,0 +1,3400 @@
@@ -3292,10 +3292,10 @@ index 00000000..287e2128
 +     "On: as Mario, up-B into a wall and keep B held: as the up-B starts falling the mod flicks the\n"
 +     "stick away for the wall jump, then up-B again, over and over up the wall. Let go of B to stop.\n"
 +     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", Marios},
-+    {"padmod_pivot_fsmash", "Pivot forward smash", "In a dash, a smash attack either way is a pivot forward smash that way.",
-+     "On: in a dash, the C-stick pushed either way (or A with the stick pushed either way) gives a pivot\n"
-+     "forward smash that way: the mod dashes back one frame, lets the stick rest so it pivots, then the\n"
-+     "forward smash the way you pushed. Forward works too: no dash attack, a pivot smash ahead.\n"
++    {"padmod_pivot_fsmash", "Pivot forward smash", "In a dash, the C-stick either way is a pivot forward smash that way. A is still a dash attack.",
++     "On: in a dash, the C-stick pushed either way gives a pivot forward smash that way: the mod dashes\n"
++     "back one frame, lets the stick rest so it pivots, then the forward smash the way you pushed.\n"
++     "A in a dash is left alone: your dash attack.\n"
 +     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", AllCharacters},
 +    {"padmod_samus_hold_jab", "Hold A: jab, crouch, jab", "Samus: keep A held and only her first jab comes out, again and again.",
 +     "On: as Samus, keep A held from a jab: the mod cancels jab 1 into a crouch and jabs again from the\n"
@@ -4541,7 +4541,7 @@ index 00000000..287e2128
 +}
 +
 +// ---- Any fighter: a smash attack in a dash = pivot forward smash (PivotFsmash)
-+// Dash (20) facing one way; the C-stick pushed either way, or A with the stick pushed either way: the
++// Dash (20) facing one way; the C-stick pushed either way (A is left alone: dash attack): the
 +// stick goes back one frame (a dash back), then at rest one frame (the pivot), then the C-stick the
 +// way they smashed (the forward smash, 58..62) for 2 frames. Back: the classic pivot smash. Forward
 +// too (TSC 11-15: "if i smash in same direction as dash, it should do the pivot by doing dash other
@@ -4550,15 +4550,15 @@ index 00000000..287e2128
 +constexpr int32_t kDash = 20, kFsmashFirst = 58, kFsmashLast = 62;
 +bool pivot_fsmash(Out& o, PortState& st, const host::PadState& pad, const MuLcancelFighter* f, float facing) {
 +  const int face = facing >= 0.0f ? 1 : -1;
-+  const bool a_fresh = (pad.button & kPadA) && !(st.pf_btn_was & kPadA);
 +  const bool c_push = std::abs((int)pad.sub_x) >= 64 && std::abs((int)st.pf_cx_was) < 64;
 +  st.pf_btn_was = pad.button; st.pf_cx_was = pad.sub_x;
 +  const int m = f ? f->motion_id : -1;
 +  if (st.pf_t < 0) {
 +    if (m != kDash || f->ground_or_air != 0) return false;
 +    int dir = 0;
++    // C-stick only (TSC 12-06: "I want to dash attack with A, only off the C-stick"): A in a dash
++    // is the game's own dash attack.
 +    if (c_push) dir = pad.sub_x > 0 ? 1 : -1;
-+    else if (a_fresh && std::abs((int)pad.stick_x) >= 64) dir = pad.stick_x > 0 ? 1 : -1;
 +    if (!dir) return false;
 +    st.pf_t = 0; st.pf_face = face; st.pf_dir = dir;
 +    host::log("padmods: pivot forward smash %s", dir == face ? "forward" : "back");

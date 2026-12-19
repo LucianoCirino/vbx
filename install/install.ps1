@@ -20,6 +20,9 @@ $Repo = "LucianoCirino/vbx"
 function Stop-Install($msg) { Write-Host "`nSTOPPED: $msg`nNothing was changed." -ForegroundColor Red; Wait-Close; exit 1 }
 function Get-GameVersion($file) {
   $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file))
+  # 1.0.98+ marks its version "V1.0.98"; older games: the first x.y.z.
+  $m = [regex]::Match($text, '(?<=\x00)V(\d\.\d+\.\d+)(?=\x00)')
+  if ($m.Success) { return $m.Groups[1].Value }
   $m = [regex]::Match($text, '(?<=\x00)\d\.\d+\.\d+(?=\x00)')
   if ($m.Success) { $m.Value } else { "" }
 }

@@ -28,7 +28,11 @@ UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 say() { [ $QUIET = 1 ] || echo "$@"; }
 
 die() { printf '\nSTOPPED: %s\nNothing was changed.\n' "$*" >&2; exit 1; }
-version_of() { tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+' || true; }
+# 1.0.98+ marks its version "V1.0.98" (a bare 1.92.8 library version comes first there); older games: first x.y.z.
+version_of() {
+  local v; v=$(tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE 'V[0-9]\.[0-9]+\.[0-9]+' || true)
+  if [ -n "$v" ]; then echo "${v#V}"; else tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+' || true; fi
+}
 is_modded() { [ "$(tr -c '[:print:]' '\n' < "$1" | grep -cx 'padmod_cstick_up_jump')" -gt 0 ]; }
 
 [ -z "$GAME" ] && [ -f "$HOME_/game.txt" ] && GAME=$(cat "$HOME_/game.txt")

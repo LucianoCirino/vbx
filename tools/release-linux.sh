@@ -22,6 +22,10 @@ PATCH=$ROOT/versions/$VER/vooby.patch
 OUT=$ROOT/dist/vbx-$VER-linux
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
+version_of() {   # same rule as install/install.sh
+  local v; v=$(tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE 'V[0-9]\.[0-9]+\.[0-9]+' || true)
+  if [ -n "$v" ]; then echo "${v#V}"; else tr -c '[:print:]' '\n' < "$1" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+' || true; fi
+}
 [ -f "$PATCH" ] || die "no $PATCH (port the previous version's patch first)"
 
 if [ ! -d "$TREE" ]; then
@@ -44,7 +48,7 @@ say "Mod tests"
 
 say "Build"
 mkdir -p "$ROOT/dist"
-(cd "$TREE" && python3 tools/build_linux.py --jobs "$JOBS" --host-only > "$ROOT/dist/build-$VER.log" 2>&1) \
+(cd "$TREE" && python3 tools/build_linux.py --jobs "$JOBS" --host-only --squad-strike --doubles --launcher-ui imgui > "$ROOT/dist/build-$VER.log" 2>&1) \
   || { tail -20 "$ROOT/dist/build-$VER.log"; die "build failed"; }
 
 say "Link without the bundled-library path"
@@ -57,10 +61,10 @@ case "$LINK" in *'-o port/linux/full/melee_source '*) ;; *) die "unexpected link
 LINK=${LINK/ -o port\/linux\/full\/melee_source / -o $OUT/melee_source }
 (cd "$TREE/build-linux" && eval "$LINK")
 [ "$(readelf -d "$OUT/melee_source" | grep -ci runpath)" = 0 ] || die "bundled-library path still in"
-[ "$(tr -c '[:print:]' '\n' < "$OUT/melee_source" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+')" = "$VER" ] || die "not version $VER"
+[ "$(version_of "$OUT/melee_source")" = "$VER" ] || die "not version $VER"
 
 say "Boot test from the game folder"
-[ "$(tr -c '[:print:]' '\n' < "$GAME/melee_source" | grep -m1 -xE '[0-9]\.[0-9]+\.[0-9]+')" = "$VER" ] || die "installed game is not $VER"
+[ "$(version_of "$GAME/melee_source")" = "$VER" ] || die "installed game is not $VER"
 cp "$OUT/melee_source" "$GAME/melee_source.vooby-test"
 (cd "$GAME" && timeout 180 ./melee_source.vooby-test --headless --frames 300 --iso "$ISO" --sys-dir ./Sys \
    --settings-path "$ROOT/dist/smoke.ini" --log-file "$ROOT/dist/smoke.log" > "$ROOT/dist/smoke.out" 2>&1) \
