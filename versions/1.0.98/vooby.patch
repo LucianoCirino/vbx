@@ -1,8 +1,8 @@
 diff --git a/docs/training-mods.md b/docs/training-mods.md
-index b28da702..a75f0860 100644
+index b28da702..c32454d9 100644
 --- a/docs/training-mods.md
 +++ b/docs/training-mods.md
-@@ -30,6 +30,34 @@ part of the download, only its checksum is); without that disc the row says
+@@ -30,6 +30,37 @@ part of the download, only its checksum is); without that disc the row says
  Mods; CPUs play as usual`. The two engines' CPUs do not play identically (the pack's code versus the
  native rewrite).
  
@@ -29,6 +29,9 @@ index b28da702..a75f0860 100644
 +| Fox and Falco: B in shield = shine out of shield | `padmod_shield_shine` | Fox/Falco, B in a shield: the jump, B kept back through the jumpsquat, then B with (0, -48) on the first airborne frame (an air shine; KneeBend takes no down-B), held down a frame more, back through two in-between frames | Wins over the up-B one for Fox and Falco. Lab: Fox air shine on frame 3 after the jump, landing into a ground shine |
 +| Auto L-cancel (ours, also in Teams) | `padmod_auto_lcancel` | The same trigger press as the game's own Auto L-cancel setting (`lcancel.cpp`), under its own switch: offline, Direct and Teams | The game's Auto L-cancel setting keeps its stock modes (offline and Direct). Either one on presses the trigger where it is allowed |
 +| Wavedash angle varies a few degrees + smooth stick | `padmod_human_timing` | On by default. The auto wavedash's angle varies by a few degrees each time (sideways 17.5-24 degrees down, never shallower since that is the deadzone; in place straight down +-4), and the stick goes back to the player's through a halfway position instead of jumping. Nothing else varies: every trick's timing, press length and value is fixed. All values stay inside a normal controller's range | Off: the wavedash angle is always the same and the stick snaps back. With only this on, nothing is changed |
++| Peach and Yoshi: the other jump button = double jump land | `padmod_double_jump_land` | The X/Y button they do not jump with (`padmod_jump_with_y`), on the ground: the jump on frame 0, the double jump on frame 5 (the first airborne frame), which dips and lands on 6 in Wait, no landing lag. Peach: out of shield too, and Z pressed with it goes in on 6 (Qdrop) | Lab 12-22: only frame 5 lands. Ness and Mewtwo rise instead. In the air the button is a normal jump |
++| Peach: C-stick down in shield = down smash | `padmod_peach_shield_dsmash` | A double jump land out of shield, then C-stick down on 7 | Waits through shield stun up to 20 frames |
++| Peach: down-B with a turnip = Qdrop, held = turnip loop | `padmod_peach_turnip_loop` | Down-B with a turnip in hand is a Qdrop, out of shield too. B and the stick held on (12 frames), or held through a pull: a Qdrop as each pull ends, then down-B again | The turnip in hand is read from the replay's item events; without them (Training) down-B is the game's own throw. Stops on dot eyes, stitch face or an item (from the replay's item events; without them it never stops by itself), or when B is let go |
 +
 +To add one: a new entry in `pad_mods::Mod` and `kInfo` (`port/runtime/host/pad_mods.h/.cpp`),
 +its rule in `pad_mods::apply`, a case in `port/tests/pad_mods_test.cpp`, and a row here. The menu
@@ -55,7 +58,7 @@ index d273d6a5..40922d8d 100644
  target_include_directories(port_walter_egg_test PRIVATE runtime/gx)
  target_compile_features(port_walter_egg_test PRIVATE cxx_std_17)
 diff --git a/port/app/source_host.cpp b/port/app/source_host.cpp
-index b83b322d..8a2a90e2 100644
+index b83b322d..66d0d188 100644
 --- a/port/app/source_host.cpp
 +++ b/port/app/source_host.cpp
 @@ -80,8 +80,10 @@
@@ -97,7 +100,7 @@ index b83b322d..8a2a90e2 100644
  void ranked_harness_tick() {
    if (g_online_test_mode != 0 || !g_online_test_started) return;
    RankedHarness& h = g_ranked_harness;
-@@ -3892,6 +3899,73 @@ void ranked_harness_tick() {
+@@ -3892,6 +3899,75 @@ void ranked_harness_tick() {
    host::log("online test: ranked, back to the match scene for the next game (from major %d state %d)", scene[0], scene[1]);
  }
  
@@ -162,6 +165,8 @@ index b83b322d..8a2a90e2 100644
 +    const int hurt = ai_takeover::hurtbox_of(s);
 +    out->slot_unhittable[s] = (q.present && q.action <= 13) || hurt > 0;
 +    out->slot_action[s] = q.present ? (int32_t)q.action : -1;
++    out->slot_item[s] = ai_takeover::item_of(s);
++    out->slot_turnip[s] = ai_takeover::holds_turnip(s);
 +  }
 +}
 +
@@ -171,7 +176,7 @@ index b83b322d..8a2a90e2 100644
  void h_pad_read(MuPadStatus out[4]) {
  #ifdef YOUGAME_AGENT_TEST_HOOK
    if (g_css_origin.proof) {
-@@ -3988,6 +4062,92 @@ void h_pad_read(MuPadStatus out[4]) {
+@@ -3988,6 +4064,92 @@ void h_pad_read(MuPadStatus out[4]) {
      }
    }
    lcancel::apply(pads, !yougame::tournament_active()); // Ranked brackets keep display-only feedback
@@ -264,7 +269,7 @@ index b83b322d..8a2a90e2 100644
    if (!yougame::tournament_active())
      slippi::native_practice::apply_pads(pads);   // Training after an online session, the requeue prompt
    bool offline_gameplay = false;
-@@ -4150,10 +4310,19 @@ slippi::squad_costume::Standard squad_standard_copy(const std::string& path) {
+@@ -4150,10 +4312,19 @@ slippi::squad_costume::Standard squad_standard_copy(const std::string& path) {
  }
  #endif
  int32_t resolve_disc_entrynum(const std::string& p);
@@ -284,7 +289,7 @@ index b83b322d..8a2a90e2 100644
    const int32_t opened = resolve_disc_entrynum(p);
  #if MU_SQUAD && !defined(MELEE_NO_SLIPPI)
    // Online Squad Strike, and Friends' synced select while its squads are in play, trim every costume
-@@ -6092,6 +6261,7 @@ int32_t h_replay_stock_steal(int32_t frame, int32_t port) {
+@@ -6092,6 +6263,7 @@ int32_t h_replay_stock_steal(int32_t frame, int32_t port) {
  }
  
  void h_replay_event(uint8_t command, const uint8_t* payload, uint32_t size) {
@@ -292,7 +297,7 @@ index b83b322d..8a2a90e2 100644
  #ifdef YOUGAME_AGENT_TEST_HOOK
    if (command == 0x36)
      g_agent_fight_match = !g_replaying && size >= 0x2F8 && (payload[0x1A3] == 0x08 || payload[0x2BD] != 0);
-@@ -7500,7 +7670,7 @@ int run(void (*shutdown)(int)) {
+@@ -7500,7 +7672,7 @@ int run(void (*shutdown)(int)) {
  #endif
    gx::set_native_owner_source(true);
    // The L-cancel helper reads the native game's fighters through the game, not guest memory.
@@ -352,10 +357,10 @@ index 2f81be68..a93eac06 100644
    if (g_pointer_rested) visible = false;
  #else
 diff --git a/port/runtime/abi/mu_lcancel_view.h b/port/runtime/abi/mu_lcancel_view.h
-index a68bdfec..78c5b862 100644
+index a68bdfec..8506b966 100644
 --- a/port/runtime/abi/mu_lcancel_view.h
 +++ b/port/runtime/abi/mu_lcancel_view.h
-@@ -32,6 +32,28 @@ typedef struct MuLcancelView {
+@@ -32,6 +32,33 @@ typedef struct MuLcancelView {
      MuLcancelFighter port[4];
      float z_analog;                                        /* ftCommonData z_press_analog_value */
      MuLcancelS32 auto_off[4];   /* per slot: the agreed automatic L-cancel turned off mid-match (Start + D-pad Right) */
@@ -381,6 +386,11 @@ index a68bdfec..78c5b862 100644
 +    MuLcancelS32 slot_unhittable[4];
 +    /* Per player slot, filled by the host for auto rest: the fighter's action (state) id, -1 unknown. */
 +    MuLcancelS32 slot_action[4];
++    /* Per player slot, filled by the host for Vooby Mods' turnip loop, from the replay's item events:
++     * the newest item it owns, (item kind << 8) | turnip face, -1 unknown. */
++    MuLcancelS32 slot_item[4];
++    /* ...and 1 while it holds a turnip in hand (the item's held state), 0 when not or not known. */
++    MuLcancelS32 slot_turnip[4];
  } MuLcancelView;
  
  #endif
@@ -1571,7 +1581,7 @@ index 00000000..2fcb4c44
 +};
 diff --git a/port/runtime/gx/vooby_ui.inl b/port/runtime/gx/vooby_ui.inl
 new file mode 100644
-index 00000000..fc0133dd
+index 00000000..10d2ec62
 --- /dev/null
 +++ b/port/runtime/gx/vooby_ui.inl
 @@ -0,0 +1,643 @@
@@ -2120,7 +2130,7 @@ index 00000000..fc0133dd
 +  float ty = top + 18 * s;
 +  // Sidebar order: the shared tabs, one per character, then the AI and Options.
 +  static const int kTabOrder[] = {pad_mods::AllCharacters, pad_mods::FoxFalco, pad_mods::Falcon, pad_mods::Samus,
-+                                  pad_mods::Zelda, pad_mods::Jigglypuff, pad_mods::Marios, pad_mods::DonkeyKong,
++                                  pad_mods::Zelda, pad_mods::Jigglypuff, pad_mods::Marios, pad_mods::DonkeyKong, pad_mods::PeachYoshi,
 +                                  pad_mods::AiGroup, pad_mods::Options};
 +  static_assert(sizeof kTabOrder / sizeof kTabOrder[0] == pad_mods::kGroupCount, "every group in the sidebar");
 +  // Tabs closer together when they would not fit the window's height (the block list's tab too).
@@ -2172,7 +2182,7 @@ index 00000000..fc0133dd
 +      pad_mods::FoxFalcoShine, pad_mods::Multishine, pad_mods::ShineWavedash, pad_mods::LedgeStall, pad_mods::ShieldShine, pad_mods::FoxLaserLoop, pad_mods::HoldLaser,
 +      pad_mods::UpTiltButton, pad_mods::RunJab, pad_mods::HoldJab, pad_mods::FalconGentleman, pad_mods::SamusSuperWavedash, pad_mods::SamusExtendedGrapple, pad_mods::SamusMissileLoop, pad_mods::SamusHoldJab, pad_mods::SamusBombLoop,
 +      pad_mods::DocUpBCancel, pad_mods::MarioWallUpB, pad_mods::TornadoMash, pad_mods::DkPunch9, pad_mods::PivotFsmash,
-+      pad_mods::ZeldaShieldNayru, pad_mods::JigglyRest, pad_mods::PuffPoundLoop, pad_mods::JumpWithY, pad_mods::HumanTiming};
++      pad_mods::ZeldaShieldNayru, pad_mods::JigglyRest, pad_mods::PuffPoundLoop, pad_mods::DoubleJumpLand, pad_mods::PeachShieldDsmash, pad_mods::PeachTurnipLoop, pad_mods::JumpWithY, pad_mods::HumanTiming};
 +  if (tab == kBlockTab) {   // matchmaking reads the list whatever the mods' switches say
 +    ImGui::EndDisabled();
 +    changed |= block_tab();
@@ -2338,10 +2348,10 @@ index c39cab4f..375d6511 100644
  // True while the game is polling the online menus (mode select, the online character select screen,
 diff --git a/port/runtime/host/ai_takeover.cpp b/port/runtime/host/ai_takeover.cpp
 new file mode 100644
-index 00000000..2fb77959
+index 00000000..401e3ec5
 --- /dev/null
 +++ b/port/runtime/host/ai_takeover.cpp
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,471 @@
 +// Vooby Mods' AI takeover: see ai_takeover.h.
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +#include "ai_takeover.h"
@@ -2489,10 +2499,26 @@ index 00000000..2fb77959
 +  return g_post[slot].hurtbox;
 +}
 +
++struct OwnedItem { uint32_t spawn = 0, retrace = 0; int value = -1; };
++OwnedItem g_item[4];   // under g_mu
++uint32_t g_turnip_seen[4] = {};   // under g_mu: retrace + 1 of the last event of a turnip in hand
++bool holds_turnip(int slot) {
++  std::lock_guard<std::mutex> lock(g_mu);
++  return slot >= 0 && slot <= 3 && g_turnip_seen[slot] && host::retrace_count() + 1 - g_turnip_seen[slot] < 3;
++}
++int item_of(int slot) {
++  std::lock_guard<std::mutex> lock(g_mu);
++  if (slot < 0 || slot > 3 || g_item[slot].value < 0) return -1;
++  if (host::retrace_count() - g_item[slot].retrace >= 4) return -1;   // gone, or the events stopped
++  return g_item[slot].value;
++}
++
 +void note_event(uint8_t command, const uint8_t* p, uint32_t size) {
 +  std::lock_guard<std::mutex> lock(g_mu);
 +  if (command == 0x36) {   // Game Start: a new match
 +    for (auto& q : g_post) q = Post{};
++    for (auto& i : g_item) i = OwnedItem{};
++    for (auto& t : g_turnip_seen) t = 0;
 +    g_stage = size > 0x14 ? (int)((p[0x12] << 8) | p[0x13]) : 0;
 +    // Game Start payload: 0x0C is teams, each player's block at 0x64 + 0x24 * i, team id at +0x09.
 +    g_teams = size > 0x0C && p[0x0C] != 0;
@@ -2501,6 +2527,17 @@ index 00000000..2fb77959
 +      host::log("ai takeover: match on stage %d, %s (teams %d %d %d %d, characters %d %d)", g_stage, g_teams ? "teams" : "no teams",
 +                g_team[0], g_team[1], g_team[2], g_team[3], size > 0x88 ? p[0x64] : -1, size > 0x88 ? p[0x88] : -1);
 +    ++g_match;
++    return;
++  }
++  if (command == 0x3B && size >= 0x2A) {   // an item (mu_replay.c record_items_proc, offsets minus 1)
++    const uint8_t owner = p[0x29];
++    if (owner > 3) return;
++    OwnedItem& i = g_item[owner];
++    const uint32_t spawn = be32(p + 0x21), now = host::retrace_count();
++    // itpeachturnip.c: states 0 and 4 are in a hand (PickedUp), 1 to 3 let go of.
++    if (((p[0x04] << 8) | p[0x05]) == 99 && (p[0x06] == 0 || p[0x06] == 4)) g_turnip_seen[owner] = now + 1;
++    if (spawn >= i.spawn || now - i.retrace >= 4)
++      i = {spawn, now, (int)((((p[0x04] << 8) | p[0x05]) << 8) | p[0x26])};
 +    return;
 +  }
 +  static const bool force_snapshot = std::getenv("MU_AI_FORCE_SNAPSHOT") != nullptr;   // tests: as in Training
@@ -2788,10 +2825,10 @@ index 00000000..2fb77959
 +}
 diff --git a/port/runtime/host/ai_takeover.h b/port/runtime/host/ai_takeover.h
 new file mode 100644
-index 00000000..7e8d4a63
+index 00000000..5db48579
 --- /dev/null
 +++ b/port/runtime/host/ai_takeover.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,60 @@
 +// Vooby Mods' AI takeover (pad_mods.h AiTakeover): an AI plays a player's fighter by writing that
 +// controller's pad, the same way every other Vooby Mod adds presses, so the game library is the
 +// release's own and nothing inside the match changes (a library built here would desync online).
@@ -2842,6 +2879,11 @@ index 00000000..7e8d4a63
 +// The replay's hurtbox state of a player slot after the last frame: 0 vulnerable, 1 invulnerable,
 +// 2 intangible; -1 not known (no replay recorded here, or none for a few pad reads).
 +int hurtbox_of(int slot);
++// The newest item (highest spawn id) player `slot` owns, from the replay's item events:
++// (item kind << 8) | turnip face; -1 with no events or no item.
++int item_of(int slot);
++// Whether player `slot` holds a turnip now (same events; false without them).
++bool holds_turnip(int slot);
 +// The controller an AI holds this frame for the fighter on controller `port`. False: nothing to
 +// play (no match, no fighter on that port yet); the player's own pad stays.
 +bool drive(int port, host::PadState& out);
@@ -2864,7 +2906,7 @@ index bb35e004..235afe1e 100644
  uint32_t gcadapter_poll(PadState out[4]);
  uint32_t gcadapter2_poll(PadState out[4]);   // a second adapter's four sockets (Triples pads 5 and 6)
 diff --git a/port/runtime/host/lcancel.cpp b/port/runtime/host/lcancel.cpp
-index ceb54d7c..5ffa5762 100644
+index ceb54d7c..6b353a94 100644
 --- a/port/runtime/host/lcancel.cpp
 +++ b/port/runtime/host/lcancel.cpp
 @@ -74,7 +74,9 @@ constexpr uint32_t kSpEntity = 0xB0;     // HSD_GObj* player_entity[0]
@@ -2943,17 +2985,27 @@ index ceb54d7c..5ffa5762 100644
    // With the automatic press actually doing the L-cancel there is nothing to report, so the flash
    // is off entirely rather than merely never firing. It comes back the moment the press is
    // suppressed (a matchmaking mode), which is exactly when the player wants the feedback again.
+@@ -532,4 +542,6 @@ void apply(host::PadState pads[4], bool allow_automatic) {
+   if (indicate || g_tints_set) publish_tints(retrace);
+ }
+ 
++uint16_t converted_buttons(int port) { return port >= 0 && port < 4 ? g_ports[port].converted : (uint16_t)0; }
++
+ }  // namespace lcancel
 diff --git a/port/runtime/host/lcancel.h b/port/runtime/host/lcancel.h
-index 5e7860ea..9428e753 100644
+index 5e7860ea..a2db4845 100644
 --- a/port/runtime/host/lcancel.h
 +++ b/port/runtime/host/lcancel.h
-@@ -35,6 +35,13 @@ void apply(host::PadState pads[4], bool allow_automatic = true);
+@@ -35,6 +35,16 @@ void apply(host::PadState pads[4], bool allow_automatic = true);
  // The native game keeps its fighters in its own layout, so it hands the values this helper reads
  // over itself (MuGameApi.lcancel_view). Unset, they are read from guest memory (recompiled build).
  void set_native_view(void (*fill)(MuLcancelView* out));
 +// The same per-controller view apply() decides from (human fighters only, the local one online),
 +// for other pad helpers such as pad_mods.
 +void observe(MuLcancelView* out);
++// Shoulder buttons (L, R, Z bits) controller `port` holds that apply() last sent in their analog
++// form instead (a Z as A held): what the player's finger is really on, for pad_mods.
++uint16_t converted_buttons(int port);
 +// The training input mods' Auto L-cancel switch: the same press, its own on/off and its own modes
 +// (offline, Direct, Teams), whatever the Auto L-cancel setting says.
 +void set_mod_automatic(bool on);
@@ -2992,10 +3044,10 @@ index d516d69b..c82649b9 100644
  }  // namespace online
 diff --git a/port/runtime/host/pad_mods.cpp b/port/runtime/host/pad_mods.cpp
 new file mode 100644
-index 00000000..bde499eb
+index 00000000..2d40a599
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.cpp
-@@ -0,0 +1,3400 @@
+@@ -0,0 +1,3583 @@
 +// Vooby Mods (training input mods). See pad_mods.h.
 +//
 +// WHO IT APPLIES TO
@@ -3338,6 +3390,23 @@ index 00000000..bde499eb
 +     "game as it is, a light shield. Pressed all the way (the click, or near the bottom) it wavedashes,\n"
 +     "also straight out of the light shield. Not used with its \"R alone shields\" sub option.\n"
 +     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", AllCharacters},
++    {"padmod_double_jump_land", "Other jump button: double jump land", "Peach and Yoshi: the button you do not jump with jumps twice, so they are back on the ground at once.",
++     "On: as Peach or Yoshi on the ground, the X/Y button you do not jump with (Options: I jump with Y)\n"
++     "jumps and double jumps on the first frame in the air. Their double jump dips first, so they land\n"
++     "straight away with no landing lag: out of a run it stops them dead, free to turn or attack\n"
++     "either way, and Peach does it out of shield too (Yoshi can't jump out of shield).\n"
++     "Peach holding a turnip: press Z with it, or just after, for a Qdrop. In the air it is a normal jump.\n"
++     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", PeachYoshi},
++    {"padmod_peach_shield_dsmash", "C-stick down in shield: down smash", "Peach: out of shield with a double jump land, straight into the down smash.",
++     "On: as Peach in shield, C-stick down jumps, double jump lands and down smashes on the first free\n"
++     "frame. In shield stun it waits for the shield. Spot dodge with the control stick instead.\n"
++     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", PeachYoshi},
++    {"padmod_peach_turnip_loop", "Down-B: Qdrop", "Peach: down-B with a turnip in hand Qdrops it. Keep it held and she pulls and Qdrops until a good one.",
++     "On: as Peach holding a turnip, down-B Qdrops it, on the ground or out of shield, instead of\n"
++     "throwing it down. Keep B and the stick held down, from there or from a pull, and she pulls and\n"
++     "Qdrops over and over. It stops with the item in hand on dot eyes, a stitch face, a bob-omb, a beam\n"
++     "sword or a Mr. Saturn. Let go of B to stop and keep what she holds.\n"
++     "Offline, Direct and Teams; off in Ranked, Unranked and Party.", PeachYoshi},
 +};
 +
 +static_assert(sizeof kInfo / sizeof kInfo[0] == kCount, "one kInfo row per Mod, in enum order");
@@ -3524,6 +3593,16 @@ index 00000000..bde499eb
 +  // smoothing: whether the mods set the stick last frame, and to what
 +  bool sent_override = false;
 +  int8_t sent_sx = 0, sent_sy = 0;
++  // Peach/Yoshi's double jump land: frames since its jump (-1 off); what follows; a press waiting
++  int dj_frame = -1, dj_act = 0, dj_wait = -1, dj_since = 1000;   // dj_since: frames since the last one began
++  bool dj_z = false, dj_hide = false, dj_hide_z = false, dj_hide_c = false, dj_again = false, dj_btn_was = false, dj_c_was = false;
++  // Peach's turnip loop: on; frames of this pull seen; frames since the mod's down-B (-1 none)
++  bool kn_on = false, kn_hide = false;
++  int kn_pull = 0, kn_b = -1;
++  int kn_tap = -1;       // frames their down-B with a turnip in hand has been held (-1 none)
++  bool dj_hide_down = false;   // a down-B out of shield: its stick kept off a spot dodge until it is let up
++  bool dj_press = false, dj_b_was = false, held_turnip = false;   // dj_press: this Qdrop is a press, not the loop's
++  int held_item = -1;   // MuLcancelView.slot_item of this fighter
 +  Out out;
 +};
 +PortState g_ports[4];
@@ -3622,7 +3701,7 @@ index 00000000..bde499eb
 +// One jump button for every mod (Options, "I jump with Y"); the up-tilt button is the other one.
 +uint16_t jump_bit(int mod) {
 +  bool y = g_on[JumpWithY].load(std::memory_order_relaxed);
-+  if (mod == UpTiltButton || mod == JigglyRest) y = !y;
++  if (mod == UpTiltButton || mod == JigglyRest || mod == DoubleJumpLand) y = !y;
 +  return y ? kPadY : kPadX;
 +}
 +
@@ -5347,6 +5426,152 @@ index 00000000..bde499eb
 +  return shield_b(o, st, pad, fighter, kind, jumping, facing);
 +}
 +
++// ---- Peach and Yoshi: double jump land (DoubleJumpLand, PeachShieldDsmash, PeachTurnipLoop)
++// MEASURED (headless lab 12-22, frames from the jump press, jumpsquat 5 for both): their double jump
++// starts at vertical speed 0 and dips, so one pressed on 5, the first airborne frame, and only then,
++// is on the ground on 6 and in Wait with no landing lag. Ness's and Mewtwo's rise at once: no land.
++//   Down smash: C-stick down on 7 is AttackLw4 (64) on 7; on 6 it is an aerial.
++//   Qdrop: Z on 6 drops the turnip with no lag; on 7 it is the grounded drop (94, 23 frames).
++//   Turnip pull: SpecialLw 352 for 29 frames.
++constexpr int32_t kKindPeach = 0x09 + 1, kKindYoshi = 0x0E + 1, kTurnipPull = 352;
++constexpr int kPullFrames = 29;
++constexpr int kTapFrames = 12;   // a down-B held longer than this goes on to the next pull
++constexpr int kDownB = -44;      // 0.55: the game's own down-B line
++enum { kDjLand = 0, kDjDsmash = 1, kDjQdrop = 2 };
++// A pull worth keeping: any item but a turnip, or a turnip with dot eyes (6) or a stitch face (7).
++bool good_pull(int item) { return item >= 0 && ((item >> 8) != 99 || (item & 0xFF) >= 6); }
++void no_down(Out& o, const host::PadState& pad) {   // a held down would drop them through a platform
++  if (pad.stick_y < 0) { o.set_stick = true; o.sx = pad.stick_x; o.sy = 0; }
++}
++// Takes its presses out of `pad`, so no other mod reads them.
++void double_jump_land(Out& o, PortState& st, host::PadState& pad, const MuLcancelFighter* f, int32_t kind,
++                      float facing, int delay, uint16_t converted) {
++  const uint16_t alt = jump_bit(DoubleJumpLand);
++  const bool btn = (pad.button & alt) != 0, z = ((pad.button | converted) & kPadZ) != 0, b = (pad.button & kPadB) != 0;
++  const bool c = pad.sub_y <= -kCStickUpPress && std::abs((int)pad.sub_x) <= -pad.sub_y;
++  const bool btn_fresh = btn && !st.dj_btn_was, c_fresh = c && !st.dj_c_was;
++  st.dj_btn_was = btn; st.dj_c_was = c;
++  const bool b_fresh = b && !st.dj_b_was;
++  st.dj_b_was = b;
++  if (!b) st.kn_tap = -1; else if (st.kn_tap >= 0) ++st.kn_tap;
++  if (st.dj_since < 1000) ++st.dj_since;
++  if (!btn) st.dj_hide = false;
++  if (!z) st.dj_hide_z = false;
++  if (!c) st.dj_hide_c = false;
++  if (!b) { st.kn_hide = false; st.kn_on = false; }
++  if (!f || (kind != kKindPeach && kind != kKindYoshi)) {
++    st.dj_frame = st.dj_wait = -1; st.kn_on = st.dj_again = false; st.kn_pull = 0; st.kn_tap = -1;
++    return;
++  }
++  const int J = jumpsquat_of(kind);
++  const int m = f->motion_id;
++  const bool ground = f->ground_or_air == 0, shield = m >= 0xB2 && m <= 0xB6;
++  // The view is delay + 1 frames old: only then does it show the last one's landing.
++  const bool settled = st.dj_since >= J + 2 + delay;
++  auto start = [&](int act) {
++    st.dj_frame = 0; st.dj_act = act; st.dj_wait = -1; st.dj_since = 0; st.dj_z = act == kDjQdrop;
++    host::log("padmods: double jump land%s (motion %d)", act == kDjDsmash ? " into a down smash" : act == kDjQdrop ? ", Qdrop" : "", m);
++  };
++
++  // The turnip loop: their down-B's pull, seen with B and the stick still held down.
++  const bool loop = enabled(PeachTurnipLoop) && kind == kKindPeach;
++  if (!loop) st.kn_on = false;
++  if (m == kTurnipPull && ground) {
++    if (st.dj_frame < 0) ++st.kn_pull;
++    st.kn_b = -1;
++    if (loop && b && !st.kn_hide && pad.stick_y <= -kStickDeadzone) st.kn_on = true;
++  } else if (st.dj_frame < 0) {
++    st.kn_pull = 0;
++  }
++  // Their Qdrop is over and down-B is still held: on to the next pull.
++  if (loop && st.kn_tap >= kTapFrames && st.dj_frame < 0 && st.dj_wait < 0 && settled && !shield && !lr_down(pad)) {
++    st.kn_tap = -1;
++    if (pad.stick_y <= -kStickDeadzone && ground) { st.kn_on = true; st.kn_hide = false; st.kn_b = 0; st.kn_pull = 0; }
++  }
++  if (st.kn_on && st.dj_frame < 0) {
++    if (st.kn_b >= 0) {   // the next pull's down-B: B 2 frames, the stick 3
++      const int t = st.kn_b++;
++      if (t < 2) o.add |= kPadB;
++      if (t < 3) { o.set_stick = true; o.sx = 0; o.sy = kShineStickY; }
++      if (t > delay + 6) { host::log("padmods: turnip loop off, no pull came (motion %d)", m); st.kn_on = false; st.kn_hide = true; }
++    } else if (st.kn_pull >= kPullFrames - delay && good_pull(st.held_item)) {   // judged as the pull ends: before, it may be the last one dropped
++      host::log("padmods: turnip loop stops on a good pull (item %d, face %d)", st.held_item >> 8, st.held_item & 0xFF);
++      st.kn_on = false; st.kn_hide = true;
++    } else if (st.kn_pull >= kPullFrames - delay) {
++      st.kn_pull = 0; st.dj_press = false;
++      start(kDjQdrop);   // reaches the game on the first frame after the pull
++    } else if (m != kTurnipPull) {   // hit, or slid off an edge
++      st.kn_on = false; st.kn_hide = true;
++    }
++  }
++
++  // Their presses.
++  if (st.dj_frame < 0 && !st.kn_on) {
++    const bool want_btn = btn_fresh && enabled(DoubleJumpLand);
++    const bool want_c = c_fresh && shield && enabled(PeachShieldDsmash) && kind == kKindPeach;
++    const bool want_b = b_fresh && loop && st.held_turnip && pad.stick_y <= kDownB && settled;
++    const bool own_recent = st.dj_since < 30;
++    // Their own jump just before (the view may still say ground): the press is their double jump.
++    const bool jumped = !(own_recent && st.jump_mod) && st.jump_age <= delay + 1;
++    if ((want_btn || want_c || want_b) && !jumped && (ground || (own_recent && !settled))) {
++      const bool ok = takes_jump(m) || m == 0xB5;
++      if (ok || !settled) { st.dj_wait = 0; st.dj_act = want_b ? kDjQdrop : want_c ? kDjDsmash : kDjLand;
++        if (want_btn) st.dj_hide = true;
++        if (want_b) { st.dj_press = true; st.kn_hide = true; st.kn_tap = 0; st.dj_hide_down = shield; }
++      }
++    }
++    if (st.dj_wait >= 0) {   // goes once the shield (or the last one's landing) takes a jump
++      if (settled && ground && takes_jump(m)) start(st.dj_act);
++      else if (++st.dj_wait > kShineWindow || (settled && !ground)) st.dj_wait = -1;
++      else if (st.dj_act == kDjDsmash) { o.set_cstick = true; o.cx = o.cy = 0; }
++    }
++  }
++
++  if (st.dj_frame >= 0) {
++    const int t = st.dj_frame++;
++    // Pressed again during this one (chaining them): the next goes as soon as this one is seen landed.
++    if (btn_fresh && t > 0 && enabled(DoubleJumpLand)) { st.dj_again = true; st.dj_hide = true; }
++    // Seen on the ground and not in jumpsquat: the jump never came out (hit, a state read wrong).
++    if (t >= delay + 2 && t < J && m != kKneeBend) {
++      host::log("padmods: double jump land called off (motion %d)", m);
++      st.kn_tap = -1;
++      st.dj_hide_c = c && st.dj_act == kDjDsmash;   // still down: not a spot dodge now
++      st.dj_frame = -1;
++      if (st.kn_on) { st.kn_on = false; st.kn_hide = true; }
++    } else {
++      const uint16_t jump = jump_bit(GroundWavedash);
++      if (z && st.dj_act == kDjLand && kind == kKindPeach && t <= J + 1) { st.dj_z = true; st.dj_hide_z = true; }
++      pad.button &= (uint16_t)~(kPadX | kPadY);
++      if (t == 0) { o.add |= jump; jump_frame_stick(o, pad, facing, shield);
++        // The shield let go on this very frame: held one frame more, or GuardOff eats the jump.
++        if (shield && !lr_down(pad)) { o.set_trig_l = true; o.trig_l = 140; }
++      }
++      else if (t <= J + 1) no_down(o, pad);
++      if (t == J) o.add |= jump;
++      // In the turnip loop only while B is still held: let go, she keeps the turnip.
++      if (t == J + 1 && st.dj_z && (st.dj_act != kDjQdrop || st.kn_on || st.dj_press)) o.add |= kPadZ;
++      if (st.dj_act == kDjDsmash) {
++        o.set_cstick = true; o.cx = 0; o.cy = t >= J + 2 ? -kStickRadius : 0;
++        if (t >= J + 4) st.dj_frame = -1;
++      } else if (t >= J + 1) {
++        st.dj_frame = -1;
++        if (st.kn_on) { st.kn_b = 0; st.kn_pull = 0; }
++      }
++    }
++  }
++  if (pad.stick_y > -kStickDeadzone) st.dj_hide_down = false;
++  if (st.dj_hide_down && !o.set_stick) no_down(o, pad);
++  if (st.dj_frame < 0 && st.dj_again) {
++    st.dj_again = false;
++    if (!st.kn_on) { st.dj_wait = 0; st.dj_act = kDjLand; }
++  }
++  if (st.dj_hide) pad.button &= (uint16_t)~alt;
++  // Auto L-cancel sends a Z held in the jumpsquat as A: in there that throws the turnip.
++  if (st.dj_hide_z) pad.button &= (uint16_t)~(kPadZ | ((converted & kPadZ) ? kPadA : 0));
++  if (st.dj_hide_c && !o.set_cstick) { o.set_cstick = true; o.cx = o.cy = 0; }
++  if (st.kn_on || st.kn_hide) pad.button &= (uint16_t)~kPadB;
++}
++
 +// ---- R on the ledge: ledgedash
 +// MEASURED per fighter (headless lab 11-06, tools in /tmp/padmods/ledge: on Final Destination's
 +// ledge, drop with a C-stick flick down, double jump 1 frame later, air dodge toward the stage at
@@ -5976,6 +6201,7 @@ index 00000000..bde499eb
 +    case Jigglypuff: return "Jigglypuff";
 +    case Marios: return "Mario, Luigi & Doc";
 +    case DonkeyKong: return "Donkey Kong";
++    case PeachYoshi: return "Peach & Yoshi";
 +    default: return "";
 +  }
 +}
@@ -6231,6 +6457,15 @@ index 00000000..bde499eb
 +      st.ut_frame = -1;
 +    }
 +    if (!rest_held) { st.jr_t = 0; st.jr_close = 0; }
++    st.held_item = -1; st.held_turnip = false;
++    if (fighter) for (int i = 0; i < 4; ++i)
++      if (&view.port[i] == fighter) {
++        const int s = view.port_slot[i] >= 0 ? view.port_slot[i] : view.port[i].slot;
++        if (s >= 0 && s < 4) { st.held_item = view.slot_item[s]; st.held_turnip = view.slot_turnip[s] != 0; }
++      }
++    if (enabled(DoubleJumpLand) || enabled(PeachShieldDsmash) || enabled(PeachTurnipLoop))
++      double_jump_land(o, st, pad, fighter, kind, facing, delay, lcancel::converted_buttons(p));
++    else { st.dj_frame = st.dj_wait = -1; st.kn_on = st.kn_hide = st.dj_hide = st.dj_hide_z = st.dj_hide_c = false; }
 +    // One line per push or press, so a session log shows what the mods saw.
 +    if (up && !st.cstick_was_up && pad.err == 0 && enabled(CStickUpJump))
 +      host::log("padmods: C-up on controller %d, %s fighter%s motion %d %s", p + 1, online ? "online" : "offline",
@@ -6398,10 +6633,10 @@ index 00000000..bde499eb
 +}  // namespace pad_mods
 diff --git a/port/runtime/host/pad_mods.h b/port/runtime/host/pad_mods.h
 new file mode 100644
-index 00000000..3e9da881
+index 00000000..1876c0e7
 --- /dev/null
 +++ b/port/runtime/host/pad_mods.h
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,222 @@
 +// Vooby Mods: small, switchable rewrites of the local pad (F1 > Game > Vooby Mods).
 +//
 +// Each mod is a real input added to the pad inside the host's pad read, the same place Auto
@@ -6543,6 +6778,16 @@ index 00000000..3e9da881
 +  // One-button wavedash's shoulder split by how hard it is pressed: a light press is the game's (a
 +  // light shield), a full press (the click, or near the bottom) the wavedash.
 +  GwdLightShield = 37,
++  // Peach, Yoshi: the X/Y button they do not jump with, on the ground (Peach: in shield too): a jump
++  // and a double jump on the first airborne frame. Their double jump dips first, so it lands at once
++  // with no landing lag (a double jump land). Peach with Z pressed too: Z a frame later (a Qdrop).
++  DoubleJumpLand = 38,
++  // Peach: C-stick down in shield is a double jump land, then the down smash on the first free frame.
++  PeachShieldDsmash = 39,
++  // Peach: down-B with a turnip in hand is a Qdrop (out of shield too). B and the stick kept down,
++  // from there or through a turnip pull: a Qdrop and the next pull, on and on,
++  // until B is let go or the pull is a good one (dot eyes, stitch face, an item).
++  PeachTurnipLoop = 40,
 +  kCount
 +};
 +
@@ -6550,7 +6795,7 @@ index 00000000..3e9da881
 +// One tab per character (TSC 11-13: "please split up 'other characters'"); the sidebar's order is
 +// the UI's kTabOrder, not this.
 +enum Group : int { AllCharacters = 0, FoxFalco = 1, Options = 2, AiGroup = 3, Falcon = 4, Samus = 5, Zelda = 6,
-+                   Jigglypuff = 7, Marios = 8, DonkeyKong = 9, kGroupCount, Hidden = -1 };
++                   Jigglypuff = 7, Marios = 8, DonkeyKong = 9, PeachYoshi = 10, kGroupCount, Hidden = -1 };
 +const char* group_name(int group);
 +
 +struct Info {
@@ -6757,10 +7002,10 @@ index f39b1721..d3066235 100644
    CHECK(std::strcmp(ranked_start_log(true), "ranked: auto L-cancel off (enforced; saved setting on)") == 0);
 diff --git a/port/tests/pad_mods_test.cpp b/port/tests/pad_mods_test.cpp
 new file mode 100644
-index 00000000..9799c19e
+index 00000000..a5458225
 --- /dev/null
 +++ b/port/tests/pad_mods_test.cpp
-@@ -0,0 +1,1412 @@
+@@ -0,0 +1,1541 @@
 +// Training input mods as fixed frame sequences (so input delay cannot break them); they follow the
 +// local fighter; offline, Direct and Teams only.
 +// SPDX-License-Identifier: GPL-3.0-or-later
@@ -8168,6 +8413,135 @@ index 00000000..9799c19e
 +  idle(30);
 +  { host::PadState p = pad4({kR, 0, 0}); CHECK(!(p.button & kR) && (p.button & (kX | kY))); }   // middle: the wavedash
 +  idle(45);
++
++  // ---- Peach and Yoshi: double jump land, down smash out of shield, turnip loop ----
++  {
++    constexpr int kPeach = 0x09 + 1, kYoshi = 0x0E + 1, kNess = 0x08 + 1, kKnee = 24, kPull = 352;
++    for (int mode : {-1, 2}) for (int start_state : {kWait, kRun, kGuard}) {
++      network_mode = mode;
++      const int d = mode < 0 ? 0 : online_delay;
++      only(pad_mods::DoubleJumpLand); fighter(3, kPeach, start_state, 0); idle(40);
++      for (int t = 0; t < 10; ++t) {   // Y held the whole time: X on 0 and 5, Y never seen
++        if (t == d + 1) state(3, kKnee, 0);
++        if (t == d + 7) state(3, kWait, 0);
++        CHECK(pad4({kY, 0, -60}).button == ((t == 0 || t == 5) ? kX : 0));
++      }
++      // again as soon as it is let go: another whole one
++      pad4({});
++      int jumps = 0;
++      for (int t = 0; t < 20; ++t) jumps += (pad4({t < 2 ? kY : (uint16_t)0}).button & kX) != 0;
++      CHECK(jumps == 1 || jumps == 2);   // the view here stays in Wait, so offline it is called off after the first
++      idle(40);
++    }
++    network_mode = -1;
++    // pressed again while the first is still going, delay 2: a second whole one after it has landed
++    network_mode = 2; fighter(3, kPeach, kWait, 0); idle(40);
++    {
++      int at[8] = {}, n = 0;
++      for (int t = 0; t < 30; ++t) {
++        const int s = n >= 3 ? t - at[2] : t;   // frames into the jump the view follows, 3 late
++        state(3, s >= 3 && s < 8 ? kKnee : kWait, 0);
++        const uint16_t got = pad4({(uint16_t)(t < 2 || (t >= 5 && t < 8) ? kY : 0)}).button;
++        CHECK(!(got & kY));
++        if ((got & kX) && n < 8) at[n++] = t;
++      }
++      CHECK(n == 4 && at[1] - at[0] == 5 && at[3] - at[2] == 5 && at[2] >= 9);
++    }
++    network_mode = -1;
++    // Z with it (pressed two frames late): only on 6
++    fighter(3, kPeach, kWait, 0); idle(40);
++    for (int t = 0; t < 10; ++t) {
++      if (t == 1) state(3, kKnee, 0);
++      if (t == 7) state(3, kWait, 0);
++      const uint16_t got = pad4({(uint16_t)(kY | (t >= 2 ? kZ : 0))}).button;
++      CHECK(got == (t == 0 || t == 5 ? kX : t == 6 ? kZ : 0));
++    }
++    // the jump never came out: no second jump
++    state(3, kWait, 0); idle(40);
++    CHECK(pad4({kY}).button == kX); state(3, 75, 0);
++    for (int t = 0; t < 10; ++t) CHECK(!(pad4({kY}).button & kX));
++    // in the air, another fighter, Yoshi in shield: the button is theirs
++    fighter(3, kPeach, 25, 1); idle(40); CHECK(pad4({kY}).button == kY);
++    fighter(3, kNess, kWait, 0); idle(40); CHECK(pad4({kY}).button == kY);
++    fighter(3, kYoshi, kWait, 0); idle(40); CHECK(pad4({kY}).button == kX); idle(40);
++    // C-stick down in shield (and in shield stun, once it is over)
++    only(pad_mods::PeachShieldDsmash);
++    for (int stun : {0, 6}) {
++      fighter(3, kPeach, stun ? 0xB5 : kGuard, 0); idle(40);
++      for (int t = -stun; t < 12; ++t) {
++        if (t == 0) state(3, kGuard, 0);
++        if (t == 1) state(3, kKnee, 0);
++        if (t == 7) state(3, kWait, 0);
++        const host::PadState p = pad4({kL, 0, 0, 0, t < 2 ? -80 : 0});
++        CHECK((p.button & kX) == ((t == 0 || t == 5) ? kX : 0));
++        CHECK(p.sub_y == (t >= 7 && t <= 9 ? -80 : 0));
++      }
++    }
++    // not in shield: a plain down smash
++    fighter(3, kPeach, kWait, 0); idle(40); CHECK(pad4({0, 0, 0, 0, -80}).sub_y == -80); idle();
++    // turnip loop
++    only(pad_mods::PeachTurnipLoop);
++    auto pull = [&](int item, bool release) {   // returns presses: bit 0 jumps, 1 Z, 2 the next down-B
++      fighter(3, kPeach, kWait, 0); view.port_slot[3] = 3; idle(40);
++      view.slot_item[3] = item;
++      int got = 0, jumps = 0;
++      for (int t = 0; t < 60; ++t) {
++        if (t == 1) state(3, kPull, 0);
++        if (t == 30) state(3, item == 99 << 8 ? kKnee : kWait, 0);
++        if (t == 36) state(3, kWait, 0);
++        if (t == 40 && !release) state(3, kPull, 0);
++        const uint16_t held = release && t > 20 ? 0 : kB;
++        const host::PadState p = pad4({held, 0, -70});
++        if (p.button & kX) { ++jumps; got |= 1; }
++        if (p.button & kZ) got |= 2;
++        if (t > 30 && (p.button & kB)) { got |= 4; CHECK(p.stick_y == -48); }
++        if (t > 45) break;
++      }
++      CHECK(jumps == 0 || jumps == 2);
++      return got;
++    };
++    CHECK(pull(99 << 8, false) == 7);
++    CHECK(pull(99 << 8 | 7, false) == 0);   // stitch face: kept
++    CHECK(pull(6 << 8, false) == 0);        // bob-omb: kept
++    CHECK(pull(99 << 8, true) == 0);        // B let go: kept
++    // down-B with a turnip in hand: a Qdrop, tapped or held, from the ground, shield and shield stun
++    for (int from : {kWait, kGuard, 0xB5}) for (int hold : {3, 9, 60}) for (int mode : {-1, 2}) {
++      network_mode = mode;
++      const int d = mode < 0 ? 0 : online_delay, stun = from == 0xB5 ? 5 : 0;
++      fighter(3, kPeach, from, 0); view.port_slot[3] = 3; idle(40);
++      view.slot_turnip[3] = 1; view.slot_item[3] = 99 << 8;
++      int next_b = 0;
++      for (int t = -stun; t < 20; ++t) {
++        if (t == 0 && stun) state(3, kGuard, 0);
++        if (t == d + 1) state(3, kKnee, 0);
++        if (t == d + 7) { state(3, kWait, 0); view.slot_turnip[3] = 0; }
++        const host::PadState p = pad4({(uint16_t)(t + stun < hold ? kB : 0), 0, -70});
++        CHECK((p.button & (kX | kZ)) == (t == 0 || t == 5 ? kX : t == 6 ? kZ : 0));
++        if (t < 7) CHECK(!(p.button & kB) && p.stick_y == 0 || t < 0);
++        if (p.button & kB) { ++next_b; CHECK(p.stick_y == -48); }
++      }
++      CHECK(next_b == (hold == 60 ? 2 : 0));
++      idle(40);
++    }
++    network_mode = -1;
++    // shield and down-B both held on: no spot dodge, and the next pull only once the shield is let go
++    fighter(3, kPeach, kGuard, 0); view.port_slot[3] = 3; idle(40);
++    view.slot_turnip[3] = 1;
++    for (int t = 0; t < 40; ++t) {
++      if (t == 1) state(3, kKnee, 0);
++      if (t == 7) state(3, kGuard, 0);
++      if (t == 32) state(3, kWait, 0);
++      const host::PadState p = pad4({(uint16_t)(kB | (t < 30 ? kL : 0)), 0, -70});
++      CHECK(t < 30 ? !(p.button & kB) && p.stick_y == 0 : true);
++      CHECK(((p.button & kB) != 0) == (t == 32 || t == 33));
++    }
++    idle(40);
++    // no turnip in hand, or the stick not down: B is theirs
++    fighter(3, kPeach, kWait, 0); view.port_slot[3] = 3; idle(40);
++    CHECK(pad4({kB, 0, -70}).button == kB); idle(40);
++    view.slot_turnip[3] = 1; CHECK(pad4({kB, 0, 0}).button == kB);
++    idle(40);
++  }
 +
 +  CHECK(range_violations == 0);
 +  std::puts("pad_mods: ok");
