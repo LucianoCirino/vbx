@@ -48,7 +48,10 @@ say "Mod tests"
 
 say "Build"
 mkdir -p "$ROOT/dist"
-(cd "$TREE" && python3 tools/build_linux.py --jobs "$JOBS" --host-only --squad-strike --doubles --launcher-ui imgui > "$ROOT/dist/build-$VER.log" 2>&1) \
+PORT_GEN_ARG=(); [ -f "$TREE/port/generated/hle_decls.h" ] && PORT_GEN_ARG=(--port-gen "$TREE/port/generated")
+CFG=$(cd "$TREE" && python3 tools/build_linux.py --host-only --squad-strike --doubles --launcher-ui imgui "${PORT_GEN_ARG[@]}" --print-cmake | sed -n 's/^+ //p' | tail -1)
+[ -n "$CFG" ] || die "could not get configure command"
+(cd "$TREE" && eval "$CFG" && cmake --build build-linux --target melee_source -j "$JOBS") > "$ROOT/dist/build-$VER.log" 2>&1 \
   || { tail -20 "$ROOT/dist/build-$VER.log"; die "build failed"; }
 
 say "Link without the bundled-library path"
